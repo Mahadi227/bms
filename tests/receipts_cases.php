@@ -167,6 +167,7 @@ ok($F && (int)$F['amount']===8000 && $F['status']==='Demandé' && $as['fin']->lo
 $b=$as['fin']->page("r=receipt&rid=$rid9");
 ok(str_contains($b,'Remboursements liés à ce reçu') && str_contains($b,'En attente de validation') && str_contains($b,'remboursable 12 000') && str_contains($b,'Aucune ligne annulable'),'reçu : remboursement en cours affiché, reste remboursable, plus d’annulation possible');
 $as['fin']->req('r=receipt_cancel',['rid'=>$rid9,'lines'=>[$lb],'reason'=>'Annuler malgré tout']); ok($st($lb)==='Validé','ligne portant un remboursement engagé : annulation refusée');
+$db("INSERT IGNORE INTO role_permissions(role_id,permission_id) SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code='refund.disburse' WHERE r.code='caissier'");   // droit accordé par 027 (retiré puis rendu par finance_cases)
 $as['super']->req('r=refund',['id'=>$F['id'],'action'=>'approve','note'=>'']); $as['caisse']->req('r=refund',['id'=>$F['id'],'action'=>'disburse','method'=>'Espèces','reference'=>'']);
 $F=$db('SELECT * FROM refunds WHERE id=?',[$F['id']])->fetch(); $b=$as['fin']->page("r=receipt&rid=$rid9");
 ok($F['status']==='Remboursé' && str_starts_with((string)$F['number'],'RB-') && $paidQ($q9)===12000 && str_contains($b,(string)$F['number']) && str_contains($b,'badge ok">Remboursé'),'remboursement validé puis versé par le caissier : solde du dossier diminué, affiché sur le reçu');

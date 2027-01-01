@@ -956,3 +956,46 @@ Aucune nouvelle table : `receipt_shares` existe depuis la migration 027.
 - avant 027, aucun lien public.
 
 Contrôle visuel sur une base d'essai, à 1280 et 390 px. À l'impression, la page publique tient sur une seule page A4.
+
+## Phase F : annulation et remboursement depuis le reçu (01/01/2027)
+
+**Sur la page du reçu**, le panneau « Annulation et remboursement » est visible avec `pos.cancel` ou une permission `refund.*` (RBAC existant, aucun nom de rôle, aucune permission nouvelle). Il affiche :
+- chaque ligne de paiement, avec son montant, le remboursement déjà engagé, l'état de sa session de caisse et son état (Validé, ou Annulé avec le motif, la personne et la date) ;
+- les remboursements liés au reçu, avec leur lien vers la fiche du remboursement.
+
+**Annuler** (`?r=receipt_cancel`, POST, permission `pos.cancel`) :
+- on choisit une ou plusieurs lignes du reçu et on donne un motif obligatoire ;
+- l'annulation est faite par une autre personne que l'auteur, sauf le super-administrateur ;
+- la session de caisse doit être ouverte ;
+- une ligne qui porte un remboursement demandé, validé ou versé ne peut plus être annulée ;
+- pour un reçu de vente comptoir, l'annulation se fait sur la vente (historique des transactions), qui annule aussi ses encaissements. C'est la règle qui existait déjà.
+
+Les lignes passent à « Annulé ». Rien n'est supprimé et le reçu reste consultable, marqué annulé ou partiellement annulé. Lorsqu'un reçu n'a plus aucune ligne valide, ses liens de partage sont révoqués dans la même transaction (journal `receipt.share_revoke`). L'annulation est journalisée sous `payment.cancel`, l'action déjà suivie par la Direction, et l'auteur ainsi que la supervision de caisse sont prévenus.
+
+**Rembourser** (`?r=receipt_refund`, POST, permission `refund.request`) :
+- les remboursements doivent être activés (paramètre financier existant) ;
+- on choisit la ligne, le montant (au plus le reste remboursable) et un motif ;
+- la demande suit le circuit existant : validation par une autre personne, puis versement par un caissier depuis une caisse ouverte, avec une pièce RB.
+
+Une annulation n'est possible que tant que la session de caisse est ouverte. Après la clôture, rendre de l'argent au client passe par un remboursement.
+
+**Moteur unique**, dans `app/finance.php` :
+- `payments_cancel()` est désormais utilisé aussi par l'historique des transactions. Ses contrôles sont relus sous verrou dans la transaction ;
+- `refund_request()` et `refundable()` sont utilisés aussi par la page des remboursements. La demande verrouille la ligne, si bien que deux demandes simultanées ne peuvent pas dépasser le montant encaissé.
+
+Les messages et règles existants sont inchangés. S'y ajoute un refus nouveau : on ne peut plus annuler un encaissement qui porte un remboursement engagé. Auparavant, le client pouvait être remboursé deux fois.
+
+**Base réelle** : aucune modification. Les remboursements y sont **désactivés** (`finance.refunds` absent). Ils s'activent par Finance dans les paramètres financiers, et cette activation est journalisée.
+
+**Tests** : nouveaux cas dans `tests/receipts_cases.php` :
+- permission et méthode contrôlées ;
+- motif obligatoire ;
+- ligne étrangère au reçu refusée ;
+- annulation partielle, avec le solde du dossier recalculé ;
+- remboursements désactivés ;
+- montant excessif, ligne annulée et motif manquant refusés ;
+- demande, validation puis versement, avec le solde du dossier diminué ;
+- annulation refusée sur une ligne portant un remboursement ;
+- séparation des tâches ;
+- annulation totale avec révocation des liens ;
+- reçu de vente comptoir renvoyé à l'annulation de la vente.
