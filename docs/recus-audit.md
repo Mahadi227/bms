@@ -999,3 +999,16 @@ Les messages et règles existants sont inchangés. S'y ajoute un refus nouveau :
 - séparation des tâches ;
 - annulation totale avec révocation des liens ;
 - reçu de vente comptoir renvoyé à l'annulation de la vente.
+
+**Revue indépendante de la phase F** (2 relecteurs : intégrité des montants et concurrence, autorisations et écrans). Corrections apportées :
+- l'annulation d'une vente relit ses encaissements sous le verrou de la vente : un encaissement enregistré entre-temps n'est plus laissé valide sur une vente annulée ;
+- les sessions de caisse sont verrouillées en une seule requête, par identifiant croissant, ce qui évite l'interblocage entre deux annulations ;
+- la clôture de caisse calcule l'attendu sous le verrou de la session : une annulation simultanée ne fausse plus l'écart enregistré ;
+- la création d'un lien de partage se fait sous le verrou des lignes du reçu : aucun lien ne peut être créé sur un reçu annulé au même moment ;
+- sur le reçu :
+  - les remboursements ne sont des liens que pour ceux qui peuvent ouvrir la fiche ;
+  - l'invitation « Utilisez le remboursement » n'apparaît plus quand les remboursements sont désactivés ;
+  - le montant maximal suit la ligne choisie ;
+- dans l'historique des transactions, le formulaire « Annuler » n'est plus proposé quand le serveur le refuserait. La raison s'affiche à la place : votre propre opération, caisse clôturée ou remboursement engagé.
+
+**Tests** : 1758 réussis, 0 échec.

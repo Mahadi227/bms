@@ -249,8 +249,13 @@ function payments_cancel(array $pids,string $why,?int $saleId,int $author,string
     $pays=$pids?q("SELECT * FROM payments WHERE id IN($ph) FOR UPDATE",$pids)->fetchAll():[];
     $err=null;
     if(($saleId && (!$sale || $sale['status']!=='Validée')) || count($pays)!==count($pids) || array_filter($pays,fn($p)=>$p['status']!=='Validé')) $err='Opération introuvable ou déjà annulée.';
+    /* Vente : ses encaissements sont relus sous le verrou de la vente (un encaissement enregistré entre-temps n'est pas laissé valide sur une vente annulée) */
+    if(!$err && $saleId){ $now=array_map('intval',q("SELECT id FROM payments WHERE sale_id=? AND status='Validé' FOR UPDATE",[$saleId])->fetchAll(PDO::FETCH_COLUMN)); sort($now); $want=$pids; sort($want);
+      if($now!==$want) $err='Cette vente a reçu un encaissement entre-temps : rechargez la page avant d’annuler.'; }
     if(!$err){ $sids=array_filter(array_unique([...array_column($pays,'cash_session_id'),...($sale?[$sale['cash_session_id']]:[])]),fn($v)=>$v!==null);
-      foreach($sids as $sid) if(q('SELECT status FROM cash_sessions WHERE id=? FOR UPDATE',[$sid])->fetchColumn()!=='Ouverte'){ $err='Session de caisse clôturée : l’annulation n’est plus possible ici, une régularisation doit passer par la direction financière.'; break; }
+      /* Sessions verrouillées en une seule requête, par identifiant croissant (ordre constant : pas d'interblocage entre deux annulations) */
+      $sids=array_map('intval',$sids); sort($sids);
+      if($sids && array_diff(q('SELECT id,status FROM cash_sessions WHERE id IN('.implode(',',$sids).') ORDER BY id FOR UPDATE')->fetchAll(PDO::FETCH_KEY_PAIR)+array_fill_keys($sids,'?'),['Ouverte'])) $err='Session de caisse clôturée : l’annulation n’est plus possible ici, une régularisation doit passer par la direction financière.';
       if($pays && array_filter($pays,fn($p)=>!$p['cash_session_id'])) $err??='Session de caisse clôturée : l’annulation n’est plus possible ici, une régularisation doit passer par la direction financière.'; }
     if(!$err && $pids && has_refunds() && (int)q("SELECT COUNT(*) FROM refunds WHERE payment_id IN($ph) AND status NOT IN('Refusé','Annulé')",$pids)->fetchColumn())
       $err='Un remboursement est demandé, validé ou versé sur cet encaissement : il ne peut plus être annulé. Annulez d’abord la demande de remboursement, ou menez-la à son terme.';

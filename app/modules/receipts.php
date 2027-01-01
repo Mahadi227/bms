@@ -23,8 +23,11 @@ if($r==='receipt_share'){
   }
   $R=q("SELECT r.id,r.number,(SELECT COUNT(*) FROM payments p WHERE p.receipt_id=r.id AND p.status='Validé') n_ok FROM receipts r WHERE r.id=?$sc",[(int)post('rid'),...$sp])->fetch();
   if(!$R){ http_response_code(404); exit('Reçu introuvable'); }
-  if(!(int)$R['n_ok']){ flash('Reçu annulé : il ne peut pas être partagé.'); go("receipt&rid={$R['id']}"); }
-  [$sid,$tok]=receipt_share_create((int)$R['id']); $_SESSION['rshare'][$sid]=$tok;
+  /* Sous le verrou des lignes du reçu (celles que verrouille payments_cancel) : un lien n'est jamais créé sur un reçu annulé entre-temps */
+  $db->beginTransaction();
+  $ok=array_filter(q('SELECT status FROM payments WHERE receipt_id=? FOR UPDATE',[$R['id']])->fetchAll(PDO::FETCH_COLUMN),fn($s)=>$s==='Validé');
+  if(!$ok){ $db->rollBack(); flash('Reçu annulé : il ne peut pas être partagé.'); go("receipt&rid={$R['id']}"); }
+  [$sid,$tok]=receipt_share_create((int)$R['id']); $db->commit(); $_SESSION['rshare'][$sid]=$tok;
   audit('receipt.share',"{$R['number']} lien #$sid WhatsApp, valable ".share_hours().' h (lien créé ; envoi non confirmé)');
   flash('Lien de partage créé. Ouvrez WhatsApp, vérifiez le message puis envoyez-le vous-même au client.');
   go("receipt&rid={$R['id']}");

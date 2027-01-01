@@ -54,13 +54,13 @@
   <td class="num"><?=e($x['views'])?><?=$x['last_view_at']?'<small>dernière : '.e(date('d/m/Y H:i',strtotime($x['last_view_at']))).'</small>':''?></td><td><span class="badge <?=$st[1]?>"><?=$st[0]?></span></td>
   <td class="rc-act"><?php if($st[0]==='Actif'): ?><form method="post" action="?r=receipt_share" class="inline"><?=field()?><input type="hidden" name="action" value="revoke"><input type="hidden" name="id" value="<?=e($x['id'])?>"><button class="ghost dark">Révoquer</button></form><?php endif ?></td></tr><?php endforeach ?>
  </tbody></table></div><?php endif ?>
-</section><script src="<?=e(asset('share.js'))?>" defer></script>
+</section>
 <?php endif ?>
 <?php if($R && !$pr && !empty($ops)): /* ---------- Annulation et remboursement (phase F) : mêmes règles que l'historique et les remboursements ---------- */
  $canC=can('pos.cancel'); $canF=can('refund.request');
  $opC=array_filter($ops['lines'],fn($x)=>$x['status']==='Validé' && $x['sstatus']==='Ouverte' && !(int)$x['engaged']);
  $opF=array_filter($ops['lines'],fn($x)=>$x['status']==='Validé' && (int)$x['amount']-(int)$x['engaged']>0);
- $opMax=$opF?max(array_map(fn($x)=>(int)$x['amount']-(int)$x['engaged'],$opF)):0; ?>
+ ?>
 <section class="card cf-sec rc-ops dp-c no-print" id="rc-ops" aria-labelledby="rc-op"><h2 id="rc-op">Annulation et remboursement</h2>
  <p class="cf-note">Annuler retire un encaissement de la caisse tant que sa session est ouverte (erreur de saisie, double encaissement). Après la clôture, ou pour rendre de l’argent au client, on passe par un remboursement : demandé, validé par une autre personne, puis versé par un caissier depuis une caisse ouverte. Rien n’est supprimé : le reçu reste consultable.</p>
  <div class="scroll"><table class="cl-table dp-stack rc-lines"><thead><tr><th>Ligne de paiement</th><th class="num">Montant</th><th class="num">Remboursement engagé</th><th>Caisse</th><th>État</th></tr></thead><tbody>
@@ -71,7 +71,7 @@
  <?php if($canC): ?>
  <?php if($p['sale_id']): ?><p class="cf-none">Encaissement d’une vente comptoir : l’annulation se fait sur la vente, qui annule aussi ses encaissements. <a href="?r=transactions&amp;tab=sales">Historique des ventes</a></p>
  <?php elseif($ops['author']): ?><p class="cf-none">Vous avez émis ce reçu : son annulation doit être faite par une autre personne habilitée (séparation des tâches).</p>
- <?php elseif(!$opC): ?><p class="cf-none">Aucune ligne annulable : elle est déjà annulée, sa session de caisse est clôturée ou un remboursement y est engagé.<?=$opF&&$canF?' Utilisez le remboursement.':''?></p>
+ <?php elseif(!$opC): ?><p class="cf-none">Aucune ligne annulable : elle est déjà annulée, sa session de caisse est clôturée ou un remboursement y est engagé.<?=$opF&&$canF&&$ops['on']?' Utilisez le remboursement.':''?></p>
  <?php else: ?><details class="cf-edit rc-cancel"><summary>Annuler des lignes de paiement</summary>
  <form method="post" action="?r=receipt_cancel" class="cf-form"><?=field()?><input type="hidden" name="rid" value="<?=e($R['id'])?>">
   <fieldset class="rc-pick"><legend>Lignes à annuler</legend><?php foreach($opC as $x): ?><label class="rc-chk"><input type="checkbox" name="lines[]" value="<?=e($x['id'])?>" checked> <?=e($x['receipt_no'])?> · <?=e($x['method'])?> · <?=fcfa($x['amount'])?></label><?php endforeach ?></fieldset>
@@ -83,15 +83,15 @@
  <?php elseif(!$opF): ?><p class="cf-none">Rien à rembourser : les lignes sont annulées ou déjà engagées en remboursement pour leur montant total.</p>
  <?php else: ?><details class="cf-edit rc-refund"><summary>Demander un remboursement</summary>
  <form method="post" action="?r=receipt_refund" class="cf-form"><?=field()?><input type="hidden" name="rid" value="<?=e($R['id'])?>">
-  <div class="cf-two"><label>Ligne de paiement<select name="line"><?php foreach($opF as $x): ?><option value="<?=e($x['id'])?>"><?=e($x['receipt_no'])?> · <?=e($x['method'])?> · remboursable <?=fcfa((int)$x['amount']-(int)$x['engaged'])?></option><?php endforeach ?></select></label>
-  <label>Montant (FCFA)<input type="number" name="amount" min="1" max="<?=e($opMax)?>" step="1" required></label></div>
+  <div class="cf-two"><label>Ligne de paiement<select name="line" data-max-for="rc-rf-amt"><?php foreach($opF as $x): ?><option value="<?=e($x['id'])?>" data-max="<?=e((int)$x['amount']-(int)$x['engaged'])?>"><?=e($x['receipt_no'])?> · <?=e($x['method'])?> · remboursable <?=fcfa((int)$x['amount']-(int)$x['engaged'])?></option><?php endforeach ?></select></label>
+  <label>Montant (FCFA)<input type="number" name="amount" id="rc-rf-amt" min="1" max="<?=e((int)reset($opF)['amount']-(int)reset($opF)['engaged'])?>" step="1" required></label></div>
   <label>Motif du remboursement<textarea name="reason" rows="2" maxlength="255" required></textarea></label>
   <button class="navy">Envoyer la demande</button></form></details><?php endif ?>
  <?php endif ?>
- <?php if($ops['refunds']): ?><h3 class="rc-sub">Remboursements liés à ce reçu</h3><div class="scroll"><table class="cl-table dp-stack rc-refunds"><thead><tr><th>Remboursement</th><th>Ligne</th><th class="num">Montant</th><th>Demandé par</th><th>État</th></tr></thead><tbody>
- <?php foreach($ops['refunds'] as $f): $fb=['Remboursé'=>'ok','Approuvé'=>'warn','Demandé'=>'warn'][$f['status']]??'off'; ?><tr><td><a href="?r=refund&amp;id=<?=e($f['id'])?>"><?=e($f['number']?:'Demande #'.$f['id'])?></a><small><?=e(date('d/m/Y H:i',strtotime($f['requested_at'])))?></small></td><td><?=e($f['receipt_no'])?></td><td class="num"><?=fcfa($f['amount'])?></td><td><?=e($f['requester'])?></td><td><span class="badge <?=$fb?>"><?=e(REFUND_LABELS[$f['status']]??$f['status'])?></span></td></tr><?php endforeach ?>
+ <?php if($ops['refunds']): $rfSee=can('finance.view')||can('refund.approve')||can('refund.disburse'); /* sinon : seulement ses propres demandes (route refund) */ ?><h3 class="rc-sub">Remboursements liés à ce reçu</h3><div class="scroll"><table class="cl-table dp-stack rc-refunds"><thead><tr><th>Remboursement</th><th>Ligne</th><th class="num">Montant</th><th>Demandé par</th><th>État</th></tr></thead><tbody>
+ <?php foreach($ops['refunds'] as $f): $fb=['Remboursé'=>'ok','Approuvé'=>'warn','Demandé'=>'warn'][$f['status']]??'off'; ?><tr><td><?php if($rfSee || (int)$f['requested_by']===uid()): ?><a href="?r=refund&amp;id=<?=e($f['id'])?>"><?=e($f['number']?:'Demande #'.$f['id'])?></a><?php else: ?><b><?=e($f['number']?:'Demande #'.$f['id'])?></b><?php endif ?><small><?=e(date('d/m/Y H:i',strtotime($f['requested_at'])))?></small></td><td><?=e($f['receipt_no'])?></td><td class="num"><?=fcfa($f['amount'])?></td><td><?=e($f['requester'])?></td><td><span class="badge <?=$fb?>"><?=e(REFUND_LABELS[$f['status']]??$f['status'])?></span></td></tr><?php endforeach ?>
  </tbody></table></div><?php endif ?>
 </section>
 <?php endif ?>
-<?php if($R && !$pr): ?><script src="<?=e(asset('stack.js'))?>" defer></script><?php endif ?>
+<?php if($R && !$pr): ?><script src="<?=e(asset('stack.js'))?>" defer></script><script src="<?=e(asset('share.js'))?>" defer></script><?php endif ?>
 <script src="<?=e(asset('print.js'))?>" defer></script>

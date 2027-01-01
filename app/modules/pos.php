@@ -36,7 +36,7 @@ if($r==='receipt'){
       $eng=has_refunds()?"(SELECT COALESCE(SUM(f.amount),0) FROM refunds f WHERE f.payment_id=p.id AND f.status NOT IN('Refusé','Annulé'))":'0';
       $ops=['lines'=>q("SELECT p.id,p.receipt_no,p.method,p.reference,p.amount,p.status,p.cancel_reason,p.cancelled_at,cu.name canceller,cs.status sstatus,$eng engaged
           FROM payments p LEFT JOIN cash_sessions cs ON cs.id=p.cash_session_id LEFT JOIN users cu ON cu.id=p.cancelled_by WHERE p.receipt_id=? ORDER BY p.id",[$R['id']])->fetchAll(),
-        'refunds'=>has_refunds()?q('SELECT f.id,f.number,f.amount,f.status,f.requested_at,p.receipt_no,u.name requester FROM refunds f JOIN payments p ON p.id=f.payment_id JOIN users u ON u.id=f.requested_by WHERE p.receipt_id=? ORDER BY f.id DESC',[$R['id']])->fetchAll():[],
+        'refunds'=>has_refunds()?q('SELECT f.id,f.number,f.amount,f.status,f.requested_at,f.requested_by,p.receipt_no,u.name requester FROM refunds f JOIN payments p ON p.id=f.payment_id JOIN users u ON u.id=f.requested_by WHERE p.receipt_id=? ORDER BY f.id DESC',[$R['id']])->fetchAll():[],
         'on'=>refunds_on(),'author'=>(int)$R['user_id']===uid() && !is_super()];
     }
     view('receipt',$D+['dup'=>$dup,'pr'=>$pr,'openDue'=>$cur&&$cur['payable']?(int)$cur['due']:0,'company'=>$company,'shares'=>$shares,'shareTok'=>$_SESSION['rshare']??[],'ops'=>$ops]);
@@ -107,11 +107,13 @@ if($r==='register'){
       need('cash.session','payments.collect_limited');
       if(!$sess){ flash('Aucune caisse ouverte.'); go('register'); }
       $counted=filter_var(post('counted'),FILTER_VALIDATE_INT,['options'=>['min_range'=>0]]);
-      $T=session_totals((int)$sess['id']);
       if($counted===false){ flash('Saisissez le montant d’espèces compté.'); go('register'); }
-      $diff=$counted-$T['expected'];
-      if($diff!==0 && post('note')===''){ flash('Écart de '.fcfa($diff).' : la déclaration d’écart (explication) est obligatoire.'); go('register'); }
+      /* Attendu calculé sous le verrou de la session : une annulation (payments_cancel, qui verrouille aussi la session) ne peut pas s'intercaler */
       $db->beginTransaction();
+      if(q('SELECT status FROM cash_sessions WHERE id=? FOR UPDATE',[$sess['id']])->fetchColumn()!=='Ouverte'){ $db->rollBack(); flash('Aucune caisse ouverte.'); go('register'); }
+      $T=session_totals((int)$sess['id']);
+      $diff=$counted-$T['expected'];
+      if($diff!==0 && post('note')===''){ $db->rollBack(); flash('Écart de '.fcfa($diff).' : la déclaration d’écart (explication) est obligatoire.'); go('register'); }
       q("UPDATE cash_movements SET status='Expirée' WHERE cash_session_id=? AND (status='Demandée' OR (kind='depense' AND status='Approuvée'))",[$sess['id']]);
       q("UPDATE cash_sessions SET status='Clôturée',open_flag=NULL,closed_at=NOW(),expected_cash=?,counted_cash=?,difference=?,difference_note=? WHERE id=? AND status='Ouverte'",[$T['expected'],$counted,$diff,post('note')?:null,$sess['id']]);
       $db->commit();
@@ -460,9 +462,13 @@ if($r==='transactions'){
   if(!$sup){ $w.=' AND x.user_id=?'; $p[]=uid(); }
   if(in_array(get('status'),['Validé','Validée','Annulé','Annulée'],true)){ $w.=' AND x.status=?'; $p[]=get('status'); }
   if($tab==='payments' && in_array(get('method'),pay_methods(),true)){ $w.=' AND x.method=?'; $p[]=get('method'); }
+  /* Annulable ici (mêmes règles que payments_cancel) : session ouverte, aucun remboursement engagé ; l'auteur est contrôlé dans la vue */
+  $rfe=fn(string $on)=>has_refunds()?"(SELECT COUNT(*) FROM refunds f JOIN payments y ON y.id=f.payment_id WHERE y.$on AND y.status='Validé' AND f.status NOT IN('Refusé','Annulé'))":'0';
   $rows=$tab==='payments'
-    ?q("SELECT x.*,u.name cashier,q.number qnum,(SELECT id FROM invoices i WHERE i.sale_id=x.sale_id OR i.quote_id=x.quote_id LIMIT 1) inv FROM payments x JOIN users u ON u.id=x.user_id LEFT JOIN quotes q ON q.id=x.quote_id WHERE 1=1$w ORDER BY x.id DESC LIMIT 300",$p)->fetchAll()
-    :q("SELECT x.*,u.name cashier,c.name customer,".paid_sql('x.id','sale_id')." paid,(SELECT id FROM invoices i WHERE i.sale_id=x.id) inv,(SELECT GROUP_CONCAT(CONCAT(i.label,' × ',i.qty) SEPARATOR ', ') FROM sale_items i WHERE i.sale_id=x.id) items FROM sales x JOIN users u ON u.id=x.user_id LEFT JOIN customers c ON c.id=x.customer_id WHERE x.channel='pos'$w ORDER BY x.id DESC LIMIT 300",$p)->fetchAll();
+    ?q("SELECT x.*,u.name cashier,q.number qnum,(SELECT id FROM invoices i WHERE i.sale_id=x.sale_id OR i.quote_id=x.quote_id LIMIT 1) inv,cs.status sstatus,".$rfe('id=x.id')." rfe FROM payments x JOIN users u ON u.id=x.user_id LEFT JOIN quotes q ON q.id=x.quote_id LEFT JOIN cash_sessions cs ON cs.id=x.cash_session_id WHERE 1=1$w ORDER BY x.id DESC LIMIT 300",$p)->fetchAll()
+    :q("SELECT x.*,u.name cashier,c.name customer,".paid_sql('x.id','sale_id')." paid,(SELECT id FROM invoices i WHERE i.sale_id=x.id) inv,(SELECT GROUP_CONCAT(CONCAT(i.label,' × ',i.qty) SEPARATOR ', ') FROM sale_items i WHERE i.sale_id=x.id) items,ss.status sstatus,".$rfe('sale_id=x.id')." rfe,
+      (SELECT COUNT(*) FROM payments y LEFT JOIN cash_sessions s2 ON s2.id=y.cash_session_id WHERE y.sale_id=x.id AND y.status='Validé' AND (s2.status IS NULL OR s2.status<>'Ouverte')) pclosed
+      FROM sales x JOIN users u ON u.id=x.user_id LEFT JOIN customers c ON c.id=x.customer_id LEFT JOIN cash_sessions ss ON ss.id=x.cash_session_id WHERE x.channel='pos'$w ORDER BY x.id DESC LIMIT 300",$p)->fetchAll();
   view('transactions',['P'=>$P,'tab'=>$tab,'rows'=>$rows,'sup'=>$sup]);
   return;
 }
