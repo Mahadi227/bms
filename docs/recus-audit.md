@@ -1012,3 +1012,36 @@ Les messages et règles existants sont inchangés. S'y ajoute un refus nouveau :
 - dans l'historique des transactions, le formulaire « Annuler » n'est plus proposé quand le serveur le refuserait. La raison s'affiche à la place : votre propre opération, caisse clôturée ou remboursement engagé.
 
 **Tests** : 1758 réussis, 0 échec.
+
+## Gestion de caisse (`?r=register`) : remboursements, annulations et supervision (01/01/2027)
+
+Écran mis à jour sans nouvelle table, sans nouvelle route et sans deuxième circuit : il réutilise `session_totals()`, la route `refund` (`action=disburse`) et les permissions existantes.
+
+**Ma caisse (caissier avec une session ouverte)**
+- 4 indicateurs :
+  - Encaissé ;
+  - Espèces attendues, avec seulement les termes non nuls du calcul ;
+  - Sorties décaissées ;
+  - Remboursements : montant versé, part en espèces, nombre à verser.
+- « Remboursements à verser » : les remboursements validés (`Approuvé`) de l'agence de la session, affichés seulement si les remboursements existent, sont activés et que l'utilisateur a `refund.disburse`.
+  - Le formulaire « Verser » envoie à la route existante. Elle reste seule juge : séparation des tâches, session ouverte, montant encore remboursable.
+  - Quand l'utilisateur a demandé ou validé le remboursement lui-même, aucun formulaire n'est proposé ; l'écran l'explique.
+  - Le lien vers le reçu n'apparaît que si la route `receipt` l'ouvrirait pour cet utilisateur (`receipt_own_only()`).
+- « Annulations et remboursements » : les encaissements annulés de la session, avec leur auteur, et les remboursements versés depuis cette caisse.
+- Reçus de la caisse, sorties et apports, raccourcis : affichés en cartes pleine largeur, pour que les tableaux ne passent pas en cartes sur un écran d'ordinateur.
+
+**Fiche de session (`?r=register&id=N`)**
+- Le journal inclut les remboursements versés depuis la session (montant négatif, pièce RB).
+- Le rapport de clôture (PDF) ajoute la ligne « Remboursements en espèces » quand elle n'est pas nulle.
+
+**Supervision (`cash.supervise` ou `cash.expense_approve`)**
+- Indicateurs : caisses ouvertes, sorties à approuver, remboursements à verser, clôtures du jour (avec le nombre d'écarts).
+- Tableau « Caisses ouvertes » en direct : encaissé, espèces attendues, annulations, sorties en attente. Il suit le périmètre d'agence (`in_scope`).
+- « Sessions des caissiers » devient « Historique des sessions ».
+
+**Revue indépendante** : 3 remarques mineures, toutes corrigées.
+- Lien de reçu mort pour un profil à encaissement limité : le lien est maintenant conditionné.
+- Indicateur « Remboursements » affiché quand le module est absent ou désactivé : il est maintenant masqué, sauf s'il reste un historique.
+- Test de supervision trop faible : il vérifie maintenant la carte « Caisses ouvertes » elle-même et son compteur.
+
+**Tests** : 1762 réussis, 0 échec.

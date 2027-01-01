@@ -1686,3 +1686,12 @@ body.rp-body main.rp-main{max-width:860px;margin:0 auto;padding:16px}
 .rc-pick{margin:0 0 12px;padding:0;border:0}.rc-pick legend{margin:0 0 6px;padding:0;font-weight:600}
 .rc-chk{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-weight:400}.rc-chk input{width:auto;margin:0}
 .rc-sub{margin:20px 0 4px;font-size:1rem;color:var(--navy)}
+/* Gestion de caisse : remboursements à verser, supervision (phase F) ; filets neutres uniquement */
+.rg-pay{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;margin:0}.rg-pay select{width:auto;min-width:8.5rem}.rg-pay input{width:11rem}
+.rg-topay .rg-act{white-space:normal}
+.rg-suph{margin:28px 0 12px;font-size:1.1rem;color:var(--navy)}
+.rg-pad{padding:0 18px 16px}
+.rg-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:start;margin:0 0 16px}.rg-two>.cf-sec{margin:0}
+.rg-two .cf-dl dd,.rg-t td.num{white-space:nowrap}
+.cl-card>.cf-note.rg-pad{margin:0}.cl-card>.rg-more.rg-pad{margin:0;padding-top:12px}
+.rg-topay td:nth-child(2)>a{white-space:nowrap}

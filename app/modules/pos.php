@@ -178,18 +178,39 @@ if($r==='register'){
     foreach(q('SELECT * FROM sales WHERE cash_session_id=?',[$id])->fetchAll() as $x){ $journal[]=[$x['created_at'],'Vente',"Vente #{$x['id']}",(int)$x['total'],$x['status']]; if($x['cancelled_at']) $journal[]=[$x['cancelled_at'],'Annulation',"Vente #{$x['id']} : {$x['cancel_reason']}",-(int)$x['total'],'']; }
     foreach(q('SELECT * FROM payments WHERE cash_session_id=?',[$id])->fetchAll() as $x){ $journal[]=[$x['created_at'],'Encaissement',"{$x['receipt_no']} {$x['method']}".($x['reference']?" réf. {$x['reference']}":''),(int)$x['amount'],$x['status']]; if($x['cancelled_at']) $journal[]=[$x['cancelled_at'],'Annulation',"{$x['receipt_no']} : {$x['cancel_reason']}",-(int)$x['amount'],'']; }
     foreach(q('SELECT * FROM cash_movements WHERE cash_session_id=?',[$id])->fetchAll() as $x) $journal[]=[$x['disbursed_at']??$x['created_at'],$x['kind']==='depense'?'Sortie (dépense)':'Apport',($x['number']?$x['number'].' – ':'').$x['reason'].($x['beneficiary']?' → '.$x['beneficiary']:''),($x['kind']==='depense'?-1:1)*(int)$x['amount'],$x['status']];
+    /* Remboursements versés depuis cette caisse (phase F) : ceux en espèces diminuent les espèces attendues */
+    if(has_refunds()) foreach(q("SELECT f.*,p.receipt_no FROM refunds f JOIN payments p ON p.id=f.payment_id WHERE f.cash_session_id=? AND f.status='Remboursé'",[$id])->fetchAll() as $x)
+      $journal[]=[$x['disbursed_at'],'Remboursement',"{$x['number']} sur {$x['receipt_no']} ({$x['method']}".($x['reference']?" réf. {$x['reference']}":'').") : {$x['reason']}",-(int)$x['amount'],$x['status']];
     if($s['closed_at']) $journal[]=[$s['closed_at'],'Clôture','Compté '.fcfa($s['counted_cash']).', attendu '.fcfa($s['expected_cash']).($s['difference']?' – écart : '.$s['difference_note']:''),(int)$s['difference'],''];
     usort($journal,fn($a,$b)=>strcmp($a[0],$b[0]));
     $report=[['title'=>"Session de caisse #$id – {$s['cashier']} – {$s['agency']}",'head'=>['Rubrique','Montant'],'money'=>[1],'rows'=>array_merge(
       [['Fond de caisse',(int)$s['opening_float']]],array_map(fn($m,$x)=>["Encaissements $m ({$x['n']})",(int)$x['t']],array_keys($T['methods']),$T['methods']),
-      [['Apports approuvés',$T['apports']],['Sorties décaissées',-$T['depenses']],['Espèces attendues',$s['expected_cash']??$T['expected']],['Espèces comptées',$s['counted_cash']??'—'],['Écart',$s['difference']??'—']])],
+      [['Apports approuvés',$T['apports']],['Sorties décaissées',-$T['depenses']],...($T['refunds']?[['Remboursements en espèces',-$T['refunds']]]:[]),['Espèces attendues',$s['expected_cash']??$T['expected']],['Espèces comptées',$s['counted_cash']??'—'],['Écart',$s['difference']??'—']])],
       ['title'=>'Journal de caisse','head'=>['Heure','Type','Détail','Montant','Statut'],'money'=>[3],'rows'=>$journal]];
     if(get('format')==='pdf'){ audit('cash.report',"#$id"); export_pdf("Rapport de clôture – caisse #$id",$report,"cloture-caisse-$id"); }
     view('register',['s'=>$s,'T'=>$T,'journal'=>$journal,'sess'=>$sess]);
     return;
   }
   $T=$sess?session_totals((int)$sess['id']):null;
-  view('register',['s'=>null,'sess'=>$sess,'T'=>$T,'mine'=>q('SELECT * FROM cash_sessions WHERE user_id=? ORDER BY id DESC LIMIT 15',[uid()])->fetchAll(),
+  /* Remboursements (phase F) : validés à verser depuis cette caisse (même agence, circuit de la route refund), et ceux versés depuis elle ;
+     annulations d'encaissements de la session. Lecture seule : les actions restent celles des routes refund et receipt_cancel. */
+  $rfJoin=' JOIN payments p ON p.id=f.payment_id LEFT JOIN quotes q ON q.id=p.quote_id LEFT JOIN sales sa ON sa.id=p.sale_id LEFT JOIN customers c ON c.id=COALESCE(sa.customer_id,q.customer_id)'.(has_receipts()?' LEFT JOIN receipts rc ON rc.id=p.receipt_id':'');
+  $rfCols='f.*,p.receipt_no,p.user_id puid,c.name customer'.(has_receipts()?',rc.id rid,rc.number rnum':',NULL rid,NULL rnum');
+  $toPay=$sess && has_refunds() && refunds_on() && can('refund.disburse')
+    ?q("SELECT $rfCols,u.name requester,d.name decider FROM refunds f$rfJoin JOIN users u ON u.id=f.requested_by LEFT JOIN users d ON d.id=f.decided_by WHERE f.status='Approuvé' AND f.agency_id=? ORDER BY f.decided_at,f.id",[(int)$sess['agency_id']])->fetchAll():[];
+  $sessOps=$sess?['cancelled'=>q("SELECT p.id,p.receipt_no,p.amount,p.method,p.cancel_reason,p.cancelled_at,".(has_receipts()?'p.receipt_id':'NULL receipt_id').",u.name canceller FROM payments p LEFT JOIN users u ON u.id=p.cancelled_by WHERE p.cash_session_id=? AND p.status='Annulé' ORDER BY p.cancelled_at DESC",[$sess['id']])->fetchAll(),
+    'refunds'=>has_refunds()?q("SELECT $rfCols FROM refunds f$rfJoin WHERE f.cash_session_id=? AND f.status='Remboursé' ORDER BY f.disbursed_at DESC",[$sess['id']])->fetchAll():[]]:null;
+  /* Supervision : caisses ouvertes de l'agence avec leurs espèces attendues en direct, clôtures du jour, remboursements à verser */
+  $superv=null;
+  if($sup||can('cash.expense_approve')){
+    $sw=str_replace('agency_id','s.agency_id',$aw);
+    $openS=q("SELECT s.*,u.name cashier FROM cash_sessions s JOIN users u ON u.id=s.user_id WHERE s.status='Ouverte'$sw ORDER BY s.opened_at",$ap)->fetchAll();
+    foreach($openS as &$o){ $o['T']=session_totals((int)$o['id']); $o['npend']=(int)q("SELECT COUNT(*) FROM cash_movements WHERE cash_session_id=? AND status='Demandée'",[$o['id']])->fetchColumn(); } unset($o);
+    $superv=['open'=>$openS,
+      'today'=>q("SELECT COUNT(*) n,COALESCE(SUM(difference<>0),0) nd,COALESCE(SUM(ABS(difference)),0) ad FROM cash_sessions s WHERE s.closed_at>=CURDATE()$sw",$ap)->fetch(),
+      'toPay'=>has_refunds() && (can('refund.approve')||can('refund.disburse')||can('finance.view'))?(int)q("SELECT COUNT(*) FROM refunds f WHERE f.status='Approuvé'".str_replace('agency_id','f.agency_id',$aw),$ap)->fetchColumn():null];
+  }
+  view('register',['s'=>null,'sess'=>$sess,'T'=>$T,'toPay'=>$toPay,'sessOps'=>$sessOps,'superv'=>$superv,'methods'=>pay_methods(),'rfOn'=>has_refunds()&&refunds_on(),'mine'=>q('SELECT * FROM cash_sessions WHERE user_id=? ORDER BY id DESC LIMIT 15',[uid()])->fetchAll(),
     'movements'=>$sess?q('SELECT * FROM cash_movements WHERE cash_session_id=? ORDER BY id DESC',[$sess['id']])->fetchAll():[],'cats'=>expense_categories(),
     'depts'=>q('SELECT id,name FROM departments WHERE active=1 ORDER BY name')->fetchAll(),
     'all'=>$sup||can('cash.expense_approve')?q('SELECT s.*,u.name cashier FROM cash_sessions s JOIN users u ON u.id=s.user_id WHERE 1=1'.str_replace('agency_id','s.agency_id',$aw).' ORDER BY s.id DESC LIMIT 50',$ap)->fetchAll():[],
