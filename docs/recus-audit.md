@@ -1045,3 +1045,33 @@ Les messages et règles existants sont inchangés. S'y ajoute un refus nouveau :
 - Test de supervision trop faible : il vérifie maintenant la carte « Caisses ouvertes » elle-même et son compteur.
 
 **Tests** : 1762 réussis, 0 échec.
+
+## Vente comptoir (`?r=pos`) : nouvelle présentation (01/01/2027)
+
+L'écran est repris dans le style d'un terminal de caisse : un espace sombre aux couleurs BMS (marine et rouge), sans bordure colorée.
+
+**Ce qui ne change pas**
+- Les formulaires, leurs champs et leurs actions (add, customer, dec/set/inc, discount, pay, clear).
+- Les permissions.
+- Les calculs : le serveur recalcule tout.
+
+**Ce qui change**
+- **En-tête** : agence, numéro et heure d'ouverture de la caisse, horloge (`public/assets/pos.js`, affichage seulement), état « Caisse ouverte » ou « Caisse fermée », raccourcis vers Ma caisse, Historique et Soldes.
+- **Catalogue** :
+  - recherche avec un bouton pour l'effacer ;
+  - catégories : ce sont les activités des services trouvés ; le filtre `cat` est appliqué côté serveur, une valeur inconnue est ignorée, et le filtre est conservé après chaque action ;
+  - tuiles avec les initiales du service, son prix, son activité et la quantité déjà dans le panier.
+- **Panier** :
+  - client, lignes avec le bouton « − quantité + », et une corbeille qui envoie l'action existante `set` avec la quantité 0 ;
+  - totaux, remise, encaissement, avec un grand bouton « Encaisser · montant » ;
+  - sur grand écran, le panier reste visible et le bas (totaux et encaissement) reste à l'écran ;
+  - sur mobile, une barre « Voir le panier » mène au panier.
+
+**Revue indépendante (deux passes)** : 6 remarques, toutes corrigées.
+- Bas du panier collant hors de l'écran.
+- Prix non lu par les lecteurs d'écran.
+- Recherche écrasée sur un petit téléphone.
+- Couleur de l'icône client.
+- Deux erreurs dans le nouveau test.
+
+**Tests** : 1765 réussis, 0 échec.

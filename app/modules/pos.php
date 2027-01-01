@@ -575,11 +575,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       catch(PDOException){ $db->rollBack(); flash('Échec de l’enregistrement, aucune vente créée.'); }
     }
   }
-  go('pos'.(get('q')!==''?'&q='.urlencode(get('q')):''));
+  go('pos'.(get('q')!==''?'&q='.urlencode(get('q')):'').((int)get('cat')?'&cat='.(int)get('cat'):''));
 }
 $search=get('q'); $list=array_filter($svc,fn($s)=>$search===''||mb_stripos($s['name'],$search)!==false||mb_stripos((string)$s['activity'],$search)!==false);
+$cats=[]; foreach($list as $s0) if($s0['activity_id']){ $cats[$s0['activity_id']]??=['name'=>(string)($s0['activity']??'Sans catégorie'),'n'=>0]; $cats[$s0['activity_id']]['n']++; }   // catégories = activités des services trouvés
+$cat=(int)get('cat'); if(!isset($cats[$cat])) $cat=0; $nAll=count($list); if($cat) $list=array_filter($list,fn($s0)=>(int)$s0['activity_id']===$cat);
 $T=quote_totals($lines,can('pos.discount')?(int)$pos['discount']:0);
 $cq=get('cq'); $cqn=$cq!==''&&has_persons()?phone_normalize($cq):null;   // un numéro complet retrouve le client quel que soit son format
 $custs=$cq!==''?q("SELECT id,name,phone FROM customers WHERE (name LIKE ? OR phone LIKE ?".($cqn?' OR person_id IN(SELECT person_id FROM person_phones WHERE normalized=?)':'').")$aw ORDER BY name LIMIT 15",['%'.addcslashes($cq,'%_').'%','%'.addcslashes($cq,'%_').'%',...($cqn?[$cqn]:[]),...$ap])->fetchAll():[];
-view('pos',['sess'=>$sess,'list'=>$list,'lines'=>$lines,'T'=>$T,'search'=>$search,'custs'=>$custs,'maxDisc'=>$maxDisc,'methods'=>pay_methods(),
+view('pos',['sess'=>$sess,'list'=>$list,'cats'=>$cats,'cat'=>$cat,'nAll'=>$nAll,'svcAct'=>array_map(fn($s0)=>(int)$s0['activity_id'],$svc),'lines'=>$lines,'T'=>$T,'search'=>$search,'custs'=>$custs,'maxDisc'=>$maxDisc,'methods'=>pay_methods(),
   'customer'=>$pos['customer']?q('SELECT id,name,phone FROM customers WHERE id=?',[$pos['customer']])->fetch():null,'token'=>$lines&&$sess?pay_token('pos'):'']);
