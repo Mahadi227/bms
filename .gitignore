@@ -1,0 +1,11 @@
+# Configuration locale (identifiants de la base) : copier config.example.php en config.php
+config.php
+# Fichiers téléversés par les utilisateurs (pièces jointes, documents clients) : jamais dans le dépôt
+storage/attachments/
+storage/*
+!storage/.htaccess
+# Journaux et fichiers temporaires
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,9 @@
+<h1>Administration</h1>
+<?php $tile=fn($label,$val,$link=null,$warn=false)=>'<div class="card kpi'.($warn?' warn':'').'"><span>'.e($label).'</span><b>'.($link?'<a href="?r='.$link.'">'.e($val).'</a>':e($val)).'</b></div>'; ?>
+<div class="row"><?=$tile('Utilisateurs actifs',$k['users'],can('users.manage')?'users&status=1':null)?><?=$tile('Comptes désactivés',$k['users_off'],can('users.manage')?'users&status=0':null)?><?=$tile('Sessions ouvertes',$k['sessions'],can('security.manage')?'sessions':null)?><?=$tile('Connexions (24 h)',$k['logins'])?></div>
+<div class="row mt"><?=$tile('Échecs de connexion (24 h)',$k['fails'],can('security.manage')?'sessions':null,$k['fails']>0)?><?=$tile('Accès refusés (24 h)',$k['denied'],can('security.manage')?'sessions':null,$k['denied']>0)?><?=$tile('Comptes jamais connectés',$k['never'])?><?=$tile('Terminaux silencieux (24 h)',$k['devices_silent'].' / '.$k['devices'],can('devices.manage')?'devices':null,$k['devices_silent']>0)?></div>
+<div class="row mt"><?=$tile('Rôles',$k['roles'],can('roles.manage')?'roles':null)?><?=$tile('Agences',$k['agencies'],can('agencies.manage')?'agencies':null)?><?=$tile('Départements actifs',$k['depts'],can('departments.manage')?'departments':null)?>
+<div class="card kpi"><span>Modules</span><?php foreach(TOGGLE_MODULES as $m=>$l): ?><small class="block"><span class="badge <?=module_on($m)?'ok':'off'?>"><?=module_on($m)?'On':'Off'?></span> <?=e($l)?></small><?php endforeach ?></div></div>
+<section class="card wide"><h2>Dernières actions sensibles</h2><div class="scroll"><table><tr><th>Date<th>Utilisateur<th>Action<th>Détail</tr>
+<?php foreach($recent as $l): ?><tr><td><?=e($l['created_at'])?><td><?=e($l['name']??'—')?><td><?=e($l['action'])?><td><?=e($l['details'])?></tr><?php endforeach ?></table></div>
+<?php if(can('audit.view')): ?><p><a href="?r=audit">Ouvrir le journal complet</a></p><?php endif ?></section>

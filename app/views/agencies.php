@@ -1,0 +1,2 @@
+<h1>Agences</h1><div class="scroll"><table><tr><th>Code<th>Nom<th>Ville</tr><?php foreach($agencies as $a): ?><tr><td><?=e($a['code'])?><td><?=e($a['name'])?><td><?=e($a['city'])?></tr><?php endforeach ?></table></div>
+<form method="post" class="card"><h2>Nouvelle agence</h2><?=field()?><label>Code<input name="code" maxlength="10" required></label><label>Nom<input name="name" required></label><label>Ville<input name="city"></label><button>Créer l’agence</button></form>

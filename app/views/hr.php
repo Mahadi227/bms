@@ -1,0 +1,21 @@
+<?php /* Tableau de bord RH (023) : présences du jour, validations en attente, terminaux, suivi des dossiers administratifs. */ ?>
+<h1>Tableau de bord RH</h1>
+<?php require __DIR__.'/_hr_nav.php'; ?>
+<?php if($agencies): ?><form method="get" class="row filters no-print"><input type="hidden" name="r" value="hr"><label>Agence<select name="agency"><option value="">Toutes</option><?php foreach($agencies as $id=>$n): ?><option value="<?=e($id)?>"<?=(int)get('agency')===$id?' selected':''?>><?=e($n)?></option><?php endforeach ?></select></label><label><button class="navy">Afficher</button></label></form><?php endif ?>
+<h2>Aujourd’hui · <?=e(date('d/m/Y'))?> · <?=e($n)?> employé(s) actif(s)</h2>
+<div class="row"><div class="card kpi"><span>Présents</span><b><a href="?r=attendance"><?=e($t['present'])?></a></b></div>
+<div class="card kpi<?=$t['late']?' warn':''?>"><span>En retard</span><b><a href="?r=attendance&amp;status=Retard"><?=e($t['late'])?></a></b></div>
+<div class="card kpi<?=$t['absent']?' warn':''?>"><span>Absents</span><b><a href="?r=attendance&amp;status=Absent"><?=e($t['absent'])?></a></b></div>
+<div class="card kpi"><span>En congé</span><b><a href="?r=attendance&amp;status=Cong%C3%A9"><?=e($t['leave'])?></a></b></div>
+<div class="card kpi<?=$t['anomalies']?' warn':''?>"><span>Anomalies</span><b><a href="?r=attendance&amp;status=anomalie"><?=e($t['anomalies'])?></a></b><?=$t['noshift']?'<small>'.e($t['noshift']).' sans horaire</small>':''?></div></div>
+<div class="row"><div class="card kpi<?=$leaves?' warn':''?>"><span>Congés à valider</span><b><a href="?r=leaves&amp;status=Demand%C3%A9e"><?=e($leaves)?></a></b></div>
+<div class="card kpi<?=$corrections?' warn':''?>"><span>Corrections à valider</span><b><a href="?r=att_corrections&amp;status=Pr%C3%A9par%C3%A9e"><?=e($corrections)?></a></b></div>
+<div class="card kpi<?=$sheets?' warn':''?>"><span>Feuilles à valider</span><b><a href="?r=hr_sheets"><?=e($sheets)?></a></b></div>
+<div class="card kpi<?=$unknown?' warn':''?>"><span>Pointages non rattachés</span><b><a href="?r=attendance&amp;mode=brut&amp;unknown=1&amp;from=<?=e(date('Y-m-d',strtotime('-30 days')))?>"><?=e($unknown)?></a></b><small>numéro d’enrôlement inconnu (30 j)</small></div></div>
+<div class="row top"><section class="card grow"><h2>À surveiller aujourd’hui</h2><?php if(!$watch): ?><p>Rien à signaler.</p><?php else: ?><div class="scroll"><table><tr><th>Employé<th>Département<th>Arrivée<th>Statut<th>Anomalie</tr>
+<?php foreach($watch as $x): ?><tr><td><a href="?r=attendance&amp;mode=employe&amp;id=<?=e($x['e']['id'])?>"><?=e($x['e']['name'])?></a><td><?=e($x['e']['dept']??'—')?><td><?=e($x['d']['in']??'—')?><?=$x['d']['late']?' <small>(+'.e($x['d']['late']).' min)</small>':''?><td><?=e($x['d']['status'])?><td><?=e($x['d']['anomaly']??'')?></tr><?php endforeach ?></table></div><?php endif ?></section>
+<section class="card grow"><h2>Terminaux de pointage</h2><?php if(!$devices): ?><p>Aucun terminal déclaré (Administration → Terminaux).</p><?php else: ?><table><tr><th>Terminal<th>Agence<th>Dernière synchronisation</tr>
+<?php foreach($devices as $d): $stale=!$d['last_seen_at']||strtotime($d['last_seen_at'])<time()-86400; ?><tr class="<?=$d['active']&&$stale?'low':''?>"><td><?=e($d['name'])?> <small><?=e($d['serial'])?></small><?=!$d['active']?' <span class="badge off">inactif</span>':(!$d['tok']?' <span class="badge off">sans jeton</span>':'')?><td><?=e($d['agency'])?><td><?=e($d['last_seen_at']??'jamais')?></tr><?php endforeach ?></table><?php endif ?>
+<p class="hint">Effectifs : <?php foreach($byStatus as $s=>$c): ?><?=e($s)?> <b><?=e($c)?></b> · <?php endforeach ?><a href="?r=employees">Personnel</a></p></section></div>
+<section class="card wide"><h2>Suivi des dossiers administratifs (<?=e(count($alerts))?>)</h2><?php if(!$alerts): ?><p>Tous les dossiers sont à jour.</p><?php else: ?><div class="scroll"><table><tr><th>Employé<th>Point à traiter<th>Échéance</tr>
+<?php foreach(array_slice($alerts,0,100) as $x): ?><tr><td><a href="?r=employee&amp;id=<?=e($x['id'])?>"><?=e($x['name'])?></a> <small><?=e($x['number'])?></small><td><?=e($x['why'])?><td><?=e($x['when'])?></tr><?php endforeach ?></table></div><?php endif ?></section>

@@ -1,0 +1,14 @@
+SET NAMES utf8mb4;
+CREATE TABLE companies(id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL, currency CHAR(3) NOT NULL DEFAULT 'XOF');
+CREATE TABLE agencies(id INT AUTO_INCREMENT PRIMARY KEY, company_id INT NOT NULL, code VARCHAR(10) NOT NULL UNIQUE, name VARCHAR(120) NOT NULL, city VARCHAR(80), FOREIGN KEY(company_id) REFERENCES companies(id));
+CREATE TABLE roles(id INT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(30) UNIQUE NOT NULL, name VARCHAR(80) NOT NULL);
+CREATE TABLE permissions(id INT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(50) UNIQUE NOT NULL);
+CREATE TABLE role_permissions(role_id INT, permission_id INT, PRIMARY KEY(role_id,permission_id), FOREIGN KEY(role_id) REFERENCES roles(id), FOREIGN KEY(permission_id) REFERENCES permissions(id));
+CREATE TABLE users(id INT AUTO_INCREMENT PRIMARY KEY, agency_id INT NOT NULL, role_id INT NOT NULL, name VARCHAR(120) NOT NULL, email VARCHAR(160) UNIQUE NOT NULL, password_hash VARCHAR(255) NOT NULL, active TINYINT NOT NULL DEFAULT 1, FOREIGN KEY(agency_id) REFERENCES agencies(id), FOREIGN KEY(role_id) REFERENCES roles(id));
+CREATE TABLE audit_log(id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id INT NULL, action VARCHAR(60) NOT NULL, details VARCHAR(255), ip VARCHAR(45), created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX(action,details,created_at));
+INSERT INTO companies(name) VALUES('Busy Multi Services');
+INSERT INTO agencies(company_id,code,name) VALUES(1,'SIEGE','Siège');
+INSERT INTO roles(code,name) VALUES('super_admin','Super Administrateur'),('directeur','Directeur'),('commercial','Responsable commercial'),('caissier','Caissier'),('production','Responsable de production'),('graphiste','Graphiste'),('operateur','Opérateur'),('magasinier','Magasinier'),('finance','Responsable financier'),('rh','Responsable RH'),('editeur','Éditeur du site');
+INSERT INTO permissions(code) VALUES('users.manage'),('agencies.manage'),('audit.view');
+INSERT INTO role_permissions SELECT r.id,p.id FROM roles r JOIN permissions p WHERE r.code='super_admin';
+INSERT INTO role_permissions SELECT r.id,p.id FROM roles r JOIN permissions p WHERE r.code='directeur' AND p.code IN('users.manage','audit.view');

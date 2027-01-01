@@ -1,0 +1,12 @@
+SET NAMES utf8mb4;
+CREATE TABLE customers(id INT AUTO_INCREMENT PRIMARY KEY, agency_id INT NOT NULL, name VARCHAR(120) NOT NULL, phone VARCHAR(30), FOREIGN KEY(agency_id) REFERENCES agencies(id));
+CREATE TABLE services(id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL, unit_price INT UNSIGNED NOT NULL, active TINYINT NOT NULL DEFAULT 1);
+CREATE TABLE sales(id INT AUTO_INCREMENT PRIMARY KEY, agency_id INT NOT NULL, user_id INT NOT NULL, channel ENUM('pos','quote') NOT NULL DEFAULT 'pos', method VARCHAR(20) NOT NULL, total INT UNSIGNED NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(agency_id) REFERENCES agencies(id), FOREIGN KEY(user_id) REFERENCES users(id));
+CREATE TABLE sale_items(id INT AUTO_INCREMENT PRIMARY KEY, sale_id INT NOT NULL, service_id INT NOT NULL, label VARCHAR(120) NOT NULL, qty INT UNSIGNED NOT NULL, unit_price INT UNSIGNED NOT NULL, FOREIGN KEY(sale_id) REFERENCES sales(id));
+CREATE TABLE quotes(id INT AUTO_INCREMENT PRIMARY KEY, agency_id INT NOT NULL, customer_id INT NOT NULL, user_id INT NOT NULL, status VARCHAR(30) NOT NULL DEFAULT 'Brouillon', total INT UNSIGNED NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(agency_id) REFERENCES agencies(id), FOREIGN KEY(customer_id) REFERENCES customers(id), FOREIGN KEY(user_id) REFERENCES users(id));
+CREATE TABLE quote_items(id INT AUTO_INCREMENT PRIMARY KEY, quote_id INT NOT NULL, service_id INT NOT NULL, label VARCHAR(120) NOT NULL, qty INT UNSIGNED NOT NULL, unit_price INT UNSIGNED NOT NULL, FOREIGN KEY(quote_id) REFERENCES quotes(id));
+INSERT INTO permissions(code) VALUES('services.manage'),('pos.use'),('quotes.manage');
+INSERT INTO role_permissions SELECT r.id,p.id FROM roles r JOIN permissions p WHERE r.code IN('super_admin','directeur') AND p.code IN('services.manage','pos.use','quotes.manage');
+INSERT INTO role_permissions SELECT r.id,p.id FROM roles r JOIN permissions p WHERE r.code='commercial' AND p.code IN('pos.use','quotes.manage');
+INSERT INTO role_permissions SELECT r.id,p.id FROM roles r JOIN permissions p WHERE r.code='caissier' AND p.code='pos.use';
+INSERT INTO services(name,unit_price) VALUES('Découpe CNC bois',0),('Découpe CNC karapak',0),('Découpe CNC alucobond',0),('Découpe plasma tôle',0),('Lettre 3D',0);
